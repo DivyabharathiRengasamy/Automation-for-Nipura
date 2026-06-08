@@ -1,0 +1,1177 @@
+{
+  "name": "Nipura version 1",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2928,
+        128
+      ],
+      "id": "615dbb99-2cde-431e-b6ed-82dfc26ef56d",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "let html = \"\";\n// Get HTML (filesystem mode)\nif ($binary?.data) {\n  const buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n  html = buffer.toString('utf-8');\n}\n// fallback check\nif (!html || html.length < 100) {\n  return [{\n    json: {\n      ...$json,\n      error: \"HTML still empty\",\n      debug: true\n    }\n  }];\n}\n// HEAVY CLEANING (IMPORTANT)\nhtml = html\n  // remove head/script/style/meta/link\n  .replace(/<head[\\s\\S]*?<\\/head>/gi, \"\")\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, \"\")\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, \"\")\n  .replace(/<meta[^>]*>/gi, \"\")\n  .replace(/<link[^>]*>/gi, \"\")\n  // remove inline styles (BIG SIZE REDUCTION)\n  .replace(/style=\"[^\"]*\"/gi, \"\")\n  // remove classes\n  .replace(/class=\"[^\"]*\"/gi, \"\")\n  // remove spans\n  .replace(/<\\/?span[^>]*>/gi, \"\")\n  // remove empty paragraphs\n  .replace(/<p>\\s*<\\/p>/gi, \"\")\n  // clean whitespace\n  .replace(/\\s{2,}/g, \" \");\n// extract body\nconst bodyMatch = html.match(/<body[^>]*>([\\s\\S]*?)<\\/body>/);\nif (bodyMatch) {\n  html = bodyMatch[1];\n}\n// decode placeholders\nhtml = html\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>');\n\n// === NEW: Extract FEATURED_ALT and FEATURED_LINK from metadata block ===\nconst featuredAltMatch = html.match(/FEATURED_ALT:\\s*([^<\\n]+)/i);\nconst featured_alt = featuredAltMatch?.[1]?.trim() || \"\";\n\nconst featuredLinkMatch = html.match(/FEATURED_LINK:\\s*([^<\\n\\s]+)/i);\nconst featured_link = featuredLinkMatch?.[1]?.trim() || \"\";\n// === END NEW ===\n\n// HARD LIMIT (prevents 413 error)\nif (html.length > 200000) {\n  html = html.substring(0, 200000);\n}\n// return\nreturn [{\n  json: {\n    ...$json,\n    clean_content: html,\n    raw_html_length: html.length,\n    has_image_markers: html.includes('IMAGE'),\n    featured_alt: featured_alt,\n    featured_link: featured_link\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1360,
+        -16
+      ],
+      "id": "15eb6941-ec19-456b-8e1e-b153127f0196",
+      "name": "Clean HTML"
+    },
+    {
+      "parameters": {
+        "jsCode": "const url = $json.doc_url;\n\n// handle missing URL\nif (!url) {\n  return [\n    {\n      json: {\n        ...$json,\n        error: \"doc_url missing\",\n        status: \"failed\"\n      }\n    }\n  ];\n}\n\n// extract doc ID safely\nconst match = url.match(/[-\\w]{25,}/);\n\nif (!match) {\n  return [\n    {\n      json: {\n        ...$json,\n        error: \"invalid doc_url\",\n        status: \"failed\"\n      }\n    }\n  ];\n}\n\n// success case\nreturn [\n  {\n    json: {\n      ...$json,\n      docId: match[0],\n      docExportUrl: `https://docs.google.com/document/d/${match[0]}/export?format=html`,\n      error: null\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1808,
+        -16
+      ],
+      "id": "5d668b99-f4ca-4134-8d4b-c6307a84abaf",
+      "name": "Extract Doc ID"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/blogs/93309599993/articles.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3504,
+        80
+      ],
+      "id": "7820f2be-e595-4193-a97d-2b9aeae30f42",
+      "name": "Post content",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "name": "Replace Me",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        176
+      ],
+      "id": "d4344b86-7bfa-4d7f-b1d0-d80c91070c5e",
+      "placeholder": true
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -2032,
+        128
+      ],
+      "id": "9fef1c40-af90-47fa-a40b-7d00bf6e9cac",
+      "name": "Split Blogs"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cleanNode = $('Parse seo data').first().json;\nlet content = cleanNode.clean_content || \"\";\ncontent = content\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>')\n  .replace(/&amp;/g, '&')\n  .replace(/&#39;/g, \"'\")\n  .replace(/&quot;/g, '\"');\ncontent = content.replace(\n  /<p[^>]*>===\\s*SEO METADATA[^<]*<\\/p>[\\s\\S]*?<p[^>]*>===\\s*END METADATA\\s*===<\\/p>/i,\n  ''\n).trim();\nlet extractedTitle = '';\nconst h1Match = content.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i);\nif (h1Match) {\n  extractedTitle = h1Match[1].replace(/<[^>]+>/g, '').trim();\n}\ncontent = content.replace(/<h1[^>]*>[\\s\\S]*?<\\/h1>/i, '').trim();\ncontent = content.replace(/^(<p[^>]*>\\s*<\\/p>\\s*)+/i, '');\n\n// Get RENAMED file URLs from Rename All Files (matched by ID)\nlet renamedFiles = [];\ntry {\n  renamedFiles = $('Rename All Files').first().json.data.fileUpdate.files || [];\n} catch (e) {\n  renamedFiles = [];\n}\nfunction getRenamedUrl(fileId, fallbackUrl) {\n  const match = renamedFiles.find(f => f.id === fileId);\n  return match?.image?.url || fallbackUrl;\n}\n\n// Featured image - use renamed URL\nlet featuredImageUrl = null;\ntry {\n  const featured = $('Get Featured Image Status').first().json;\n  const featuredNode = featured?.data?.node;\n  if (featuredNode?.fileStatus === 'READY') {\n    featuredImageUrl = getRenamedUrl(featuredNode.id, featuredNode?.image?.url);\n  }\n} catch (e) {}\n\nlet inlineImages = [];\ntry {\n  inlineImages = $('Get Inline Image Status').all().map(i => i.json);\n} catch (e) {\n  inlineImages = [];\n}\nconst prepared = $('prepare images').all().map(i => i.json);\nconst inlinePreps = prepared.filter(p => p.is_featured !== true);\nconst titleText = `Shop Nipura ${cleanNode.focus_keyword || ''}`.trim().replace(/\"/g, '&quot;');\nlet replaced = 0;\nconst log = [];\nfor (let i = 0; i < inlinePreps.length; i++) {\n  const prep = inlinePreps[i];\n  const uploaded = inlineImages[i];\n  if (!prep?.placeholder) {\n    log.push(`Position ${i}: no placeholder name`);\n    continue;\n  }\n  if (!uploaded) {\n    log.push(`${prep.placeholder}: no uploaded image at position ${i}`);\n    continue;\n  }\n  const node = uploaded.data?.node;\n  const fileStatus = node?.fileStatus;\n  const imageUrl = getRenamedUrl(node?.id, node?.image?.url);\n  const altText = (prep?.alt_text || node?.alt || cleanNode.focus_keyword || '').replace(/\"/g, '&quot;');\n  const linkUrl = prep?.link_url || '';\n  if (!imageUrl || fileStatus !== 'READY') {\n    log.push(`${prep.placeholder}: not ready (status: ${fileStatus || 'unknown'})`);\n    continue;\n  }\n  let imgTag;\n  if (linkUrl) {\n    imgTag = `<p><a href=\"${linkUrl}\" title=\"${titleText}\"><img src=\"${imageUrl}\" alt=\"${altText}\"></a></p>`;\n  } else {\n    imgTag = `<p><img src=\"${imageUrl}\" alt=\"${altText}\"></p>`;\n  }\n  const placeholderNum = prep.placeholder.replace('IMAGE_', '');\n  const wrappedPlaceholder = new RegExp(`<p[^>]*>\\\\s*\\\\[\\\\[IMAGE_${placeholderNum}(?:\\\\|[^\\\\]]*)?\\\\]\\\\]\\\\s*</p>`, 'gi');\n  const rawPlaceholder = new RegExp(`\\\\[\\\\[IMAGE_${placeholderNum}(?:\\\\|[^\\\\]]*)?\\\\]\\\\]`, 'gi');\n  if (wrappedPlaceholder.test(content)) {\n    content = content.replace(wrappedPlaceholder, imgTag);\n    replaced++;\n    log.push(`${prep.placeholder}: replaced (wrapped)`);\n  } else if (rawPlaceholder.test(content)) {\n    content = content.replace(rawPlaceholder, imgTag);\n    replaced++;\n    log.push(`${prep.placeholder}: replaced (raw)`);\n  } else {\n    log.push(`${prep.placeholder}: placeholder NOT found`);\n  }\n}\nreturn [{\n  json: {\n    ...cleanNode,\n    article_title: extractedTitle || cleanNode.article_title || 'Untitled',\n    final_content: content,\n    featured_image_url: featuredImageUrl,\n    images_replaced: replaced,\n    inline_count: inlineImages.length,\n    replacement_log: log\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        -16
+      ],
+      "id": "58875d87-670d-40de-b552-b34238695d97",
+      "name": "Inline image insertion"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/15iWD8CnArdhjcHPYSByEB6524cpwr_KK9k5K3fsWYiM/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "nipura pipeline sheet",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -2704,
+        128
+      ],
+      "id": "d331a62e-2092-4708-86b5-9bff2052b35e",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fSxvPKKWdM2zo3SQ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{$json.direct_url}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -16,
+        80
+      ],
+      "id": "40d82b62-14b5-4b2c-8ca3-0736955d66ae",
+      "name": "Download image"
+    },
+    {
+      "parameters": {
+        "url": "={{$json.direct_url}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -16,
+        -112
+      ],
+      "id": "d74e1c52-423e-4093-8270-4d54624d9ed3",
+      "name": "Download Featured Image"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1088,
+        -16
+      ],
+      "id": "c417e26d-b30b-404e-a4ac-71eedb578aea",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"mutation fileCreate($files: [FileCreateInput!]!) { fileCreate(files: $files) { files { id alt fileStatus ... on MediaImage { image { url } } } userErrors { field message code } } }\",\n  \"variables\": {\n    \"files\": [\n      {\n        \"alt\": \"{{ $('prepare images').all().filter(i => !i.json.is_featured)[$itemIndex].json.alt_text }}\",\n        \"contentType\": \"IMAGE\",\n        \"originalSource\": \"{{ $('prepare images').all().filter(i => !i.json.is_featured)[$itemIndex].json.direct_url }}\"\n      }\n    ]\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        80
+      ],
+      "id": "6c25a7d1-2275-4bd8-885d-08ffa4a7d628",
+      "name": "Upload inline image",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        80
+      ],
+      "id": "c65d4ce1-30df-43ac-b9d4-0890d13efd8c",
+      "name": "Wait For Inline Upload Processing",
+      "webhookId": "5a14eb36-a567-477c-b8ed-c5388629d0f4"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"query GetFile($id: ID!) { node(id: $id) { ... on MediaImage { id alt fileStatus image { url width height } } } }\",\n  \"variables\": {\n    \"id\": \"{{ $json.data.fileCreate.files[0].id }}\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        864,
+        80
+      ],
+      "id": "1673750f-a2e7-4b99-89a0-9e9b648f2827",
+      "name": "Get Inline Image Status",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        -112
+      ],
+      "id": "d6d52b94-f283-46eb-b7b2-28d513f8d578",
+      "name": "Wait For Featutred Upload Processing",
+      "webhookId": "441402ad-0e0e-480a-8778-f04c66fbee2d"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"query GetFile($id: ID!) { node(id: $id) { ... on MediaImage { id alt fileStatus image { url width height } } } }\",\n  \"variables\": {\n    \"id\": \"{{ $('Upload Featured Image to Shopify').first().json.data.fileCreate.files[0].id }}\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        864,
+        -112
+      ],
+      "id": "088c77cc-784e-4f10-84b9-696276961188",
+      "name": "Get Featured Image Status",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"mutation fileCreate($files: [FileCreateInput!]!) { fileCreate(files: $files) { files { id alt fileStatus ... on MediaImage { image { url } } } userErrors { field message code } } }\",\n  \"variables\": {\n    \"files\": [\n      {\n        \"alt\": \"{{ $('prepare images').all().find(i => i.json.is_featured === true).json.alt_text }}\",\n        \"contentType\": \"IMAGE\",\n        \"originalSource\": \"{{ $('prepare images').all().find(i => i.json.is_featured === true).json.direct_url }}\"\n      }\n    ]\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        -112
+      ],
+      "id": "b36c1b42-55a9-4ab8-8eda-0c4b4bb117e4",
+      "name": "Upload Featured Image to Shopify",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sheetData = $('Get row(s) in sheet').first().json;\nconst insertedContent = $('Inline image insertion').first().json;\nconst faqData = $('Collect FAQ ID').first().json;\n\nconst articleTitle = insertedContent.article_title || 'Untitled';\nconst seoTitle = insertedContent.seo_title || articleTitle;\nconst metaDescription = insertedContent.meta_description || '';\nconst slug = insertedContent.slug || '';\n\n// Get the renamed featured image URL from Rename All Files response\nlet featuredImageUrl = insertedContent.featured_image_url || '';\ntry {\n  const renamedFiles = $('Rename All Files').first().json.data.fileUpdate.files;\n  // Featured is the last file in the rename array\n  const featuredFile = renamedFiles[renamedFiles.length - 1];\n  if (featuredFile?.image?.url) {\n    featuredImageUrl = featuredFile.image.url;\n  }\n} catch (e) {\n  // fallback to original featured_image_url\n}\n\nlet bodyContent = insertedContent.final_content || '';\nbodyContent = bodyContent.replace(/<h2[^>]*>\\s*Frequently\\s+Asked\\s+Questions[\\s\\S]*$/i, '').trim();\nbodyContent = bodyContent.replace(/<h3[^>]*>\\s*Frequently\\s+Asked\\s+Questions[\\s\\S]*$/i, '').trim();\n\nconst metafields = [\n  { key: 'title_tag', namespace: 'global', value: seoTitle, type: 'single_line_text_field' },\n  { key: 'description_tag', namespace: 'global', value: metaDescription, type: 'multi_line_text_field' }\n];\n\nif (faqData.faq_ids && faqData.faq_ids.length > 0) {\n  metafields.push({\n    key: 'post_faqs',\n    namespace: 'custom',\n    value: JSON.stringify(faqData.faq_ids),\n    type: 'list.metaobject_reference'\n  });\n}\n\nconst payload = {\n  article: {\n    title: articleTitle,\n    body_html: bodyContent,\n    author: 'Nipura',\n    tags: sheetData.focus_keyword || '',\n    published: true,\n    summary_html: metaDescription,\n    handle: slug,\n    image: { src: featuredImageUrl, alt: articleTitle },\n    metafields: metafields\n  }\n};\n\nreturn [{ json: payload }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3056,
+        -16
+      ],
+      "id": "11aa39f6-be04-41ec-b370-c134ce36b241",
+      "name": "Build Article Payload"
+    },
+    {
+      "parameters": {
+        "jsCode": "const insertedNode = $('Inline image insertion').first().json;\nlet content = insertedNode.final_content || \"\";\n\n// Find FAQ section (handles ## FAQs, ## Frequently Asked Questions, <h2>FAQs</h2>)\nconst faqRegex = /(?:##\\s*(?:FAQs?|Frequently Asked Questions)|<h2[^>]*>\\s*(?:FAQs?|Frequently Asked Questions)\\s*<\\/h2>)([\\s\\S]*?)$/i;\nconst faqMatch = content.match(faqRegex);\n\nconst faqs = [];\n\nif (faqMatch) {\n  const faqSection = faqMatch[0];\n  \n  // Try multiple Q&A patterns\n  const patterns = [\n    // Q: question A: answer\n    /Q:\\s*([^\\n]+?)\\s*\\n+A:\\s*([\\s\\S]+?)(?=\\n\\s*Q:|$)/g,\n    // <p>Q: question</p><p>A: answer</p>\n    /<p[^>]*>\\s*Q:\\s*(.+?)\\s*<\\/p>\\s*<p[^>]*>\\s*A:\\s*([\\s\\S]+?)\\s*<\\/p>/gi,\n    // <p>Question text</p><p>Answer text</p> alternating\n    /<p[^>]*>([^?<]+\\?)\\s*<\\/p>\\s*<p[^>]*>([^<]+?)<\\/p>/gi\n  ];\n  \n  for (const pattern of patterns) {\n    let match;\n    while ((match = pattern.exec(faqSection)) !== null) {\n      const question = match[1].replace(/<[^>]+>/g, '').trim();\n      const answer = match[2].replace(/<[^>]+>/g, '').trim();\n      \n      if (question && answer && question.length > 5) {\n        faqs.push({ question, answer });\n      }\n    }\n    if (faqs.length > 0) break;\n  }\n}\n\n// Strip FAQ section from main content\nlet contentWithoutFAQs = content;\nif (faqMatch) {\n  contentWithoutFAQs = content.replace(faqRegex, '').trim();\n}\n\nreturn [{\n  json: {\n    ...insertedNode,\n    final_content: contentWithoutFAQs,\n    faqs: faqs,\n    faq_count: faqs.length\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        -16
+      ],
+      "id": "2460668d-0e0e-4faa-a2e1-21e9dd2525c9",
+      "name": "Extract FAQs from Content"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "faqs",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2384,
+        -16
+      ],
+      "id": "c12674f7-c2a5-4007-a9a8-b5320f7e79a7",
+      "name": "Split FAQ Array Into Items"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"mutation metaobjectCreate($metaobject: MetaobjectCreateInput!) { metaobjectCreate(metaobject: $metaobject) { metaobject { id handle } userErrors { field message } } }\",\n  \"variables\": {\n    \"metaobject\": {\n      \"type\": \"post_faqs_kk\",\n      \"fields\": [\n        { \"key\": \"question\", \"value\": \"{{ $json.question }}\" },\n        { \"key\": \"answer\", \"value\": \"{{ $json.answer }}\" }\n      ],\n      \"capabilities\": { \"publishable\": { \"status\": \"ACTIVE\" } }\n    }\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2608,
+        -16
+      ],
+      "id": "ded470cc-9ece-44d9-94a7-deabf6c12a5e",
+      "name": "Create FAQ Metaobject",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const allCreated = $input.all();\n\nconst faqIds = allCreated\n  .map(item => item.json.data?.metaobjectCreate?.metaobject?.id)\n  .filter(id => id);\n\nconst errors = allCreated\n  .flatMap(item => item.json.data?.metaobjectCreate?.userErrors || []);\n\nreturn [{\n  json: {\n    faq_ids: faqIds,\n    faq_count: faqIds.length,\n    errors: errors,\n    has_errors: errors.length > 0\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2832,
+        -16
+      ],
+      "id": "780d5cbc-f853-4254-844f-f2da3682aebb",
+      "name": "Collect FAQ ID"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/15iWD8CnArdhjcHPYSByEB6524cpwr_KK9k5K3fsWYiM/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "nipura pipeline sheet",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Get row(s) in sheet').first().json.row_number }}",
+            "status": "published",
+            "published_at": "={{ $now.format('d-M-yyyy') }}",
+            "published_url": "={{ 'https://nipura.in/blogs/articles/' + $('Post content').first().json.article.handle }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "doc_url",
+              "displayName": "doc_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "image_folder_url",
+              "displayName": "image_folder_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "focus_keyword",
+              "displayName": "focus_keyword",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "shopify_article_id",
+              "displayName": "shopify_article_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "published_url",
+              "displayName": "published_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3728,
+        -16
+      ],
+      "id": "cd011035-837f-47a8-9f84-2540950bc985",
+      "name": "Update KSAC Sheet Status",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "fSxvPKKWdM2zo3SQ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let html = $json.clean_content || \"\";\n\n\n// EXTRACT SEO TITLE\nconst seoTitleMatch =\n  html.match(/SEO_TITLE:\\s*([^<]+)/i);\n\nconst seo_title =\n  seoTitleMatch?.[1]?.trim() || \"\";\n\n\n// EXTRACT META DESCRIPTION\nconst metaMatch =\n  html.match(/META_DESC:\\s*([^<]+)/i);\n\nconst meta_description =\n  metaMatch?.[1]?.trim() || \"\";\n\n\n// EXTRACT URL SLUG\nconst slugMatch =\n  html.match(/URL_SLUG:\\s*([^<]+)/i);\n\nconst slug =\n  slugMatch?.[1]?.trim() || \"\";\n\n\n// REMOVE COMPLETE SEO BLOCK\nhtml = html.replace(\n  /=== SEO METADATA[\\s\\S]*?=== END METADATA ===/gi,\n  \"\"\n);\n\n\n// REMOVE EMPTY PARAGRAPHS\nhtml = html.replace(\n  /<p>\\s*<\\/p>/gi,\n  \"\"\n);\n\n\n// EXTRACT ARTICLE TITLE\nconst h1Matches =\n  [...html.matchAll(/<h1[^>]*>(.*?)<\\/h1>/gi)];\n\nlet article_title = \"\";\n\nfor (const match of h1Matches) {\n\n  const text =\n    match[1]\n      .replace(/<[^>]+>/g, \"\")\n      .trim();\n\n  // skip empty H1\n  if (text.length > 3) {\n\n    article_title = text;\n\n    break;\n  }\n}\n\n\n// REMOVE FIRST REAL H1 FROM CONTENT\nhtml = html.replace(\n  /<h1[^>]*>\\s*<\\/h1>/gi,\n  \"\"\n);\n\nhtml = html.replace(\n  /<h1[^>]*>.*?<\\/h1>/i,\n  \"\"\n);\n\n\n// RETURN\nreturn [{\n  json: {\n    ...$json,\n\n    clean_content: html,\n\n    article_title,\n\n    seo_title,\n\n    meta_description,\n\n    slug\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1136,
+        -16
+      ],
+      "id": "7a03d40e-9164-45b1-b9d7-1df960634c68",
+      "name": "Parse seo data"
+    },
+    {
+      "parameters": {
+        "jsCode": "const folderUrl = $json.image_folder_url || \"\";\n\nconst match = folderUrl.match(/folders\\/([a-zA-Z0-9-_]+)/);\n\nif (!match) {\n  throw new Error(\"Invalid Google Drive folder URL\");\n}\n\nreturn [{\n  json: {\n    ...$json,\n    folderId: match[1]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        -16
+      ],
+      "id": "9e9bdae0-d9b6-40da-ba27-d6f4f0b7f9e5",
+      "name": "Extract Folder Id"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "='{{$node[\"Extract Folder Id\"].json[\"folderId\"]}}' in parents and mimeType contains 'image/' and trashed = false",
+        "filter": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -688,
+        -16
+      ],
+      "id": "73230daf-82b5-4b64-8f62-b1008b141296",
+      "name": "Search files and folders",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "osbbhEuCxcBnfoDW",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3e70fcba-e63c-4884-99ad-1f4ddd8934ac",
+              "leftValue": "={{$json.is_featured}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        -16
+      ],
+      "id": "0fd52931-42f3-467f-950b-7ef39262a9e1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $('Clean HTML').first().json.clean_content || \"\";\nconst focusKeyword = $('Get row(s) in sheet').first().json.focus_keyword || \"\";\nconst featuredAlt = $('Clean HTML').first().json.featured_alt || focusKeyword;\nconst featuredLink = $('Clean HTML').first().json.featured_link || \"\";\nfunction slugify(text) {\n  return text\n    .toLowerCase()\n    .replace(/[^a-z0-9\\s-]/g, '')\n    .replace(/\\s+/g, '-')\n    .replace(/-+/g, '-')\n    .replace(/^-|-$/g, '')\n    .substring(0, 80);\n}\nfunction cleanGoogleUrl(url) {\n  if (!url) return '';\n  url = url.replace(/<[^>]+>/g, '');\n  const match = url.match(/[?&]q=([^&]+)/);\n  if (match) {\n    url = decodeURIComponent(match[1]);\n  }\n  url = url.split(/[\\s\"<&]/)[0];\n  return url.trim();\n}\nconst placeholderRegex = /\\[\\[IMAGE_(\\d+)(?:\\|([^\\]|]+))?(?:\\|([^\\]]+))?\\]\\]/gi;\nconst imageData = {};\nlet m;\nwhile ((m = placeholderRegex.exec(content)) !== null) {\n  const num = m[1];\n  const desc = (m[2] || `${focusKeyword} ${num}`).trim();\n  const link = cleanGoogleUrl(m[3] || \"\");\n  imageData[num] = { desc, link };\n}\nreturn items.map((item) => {\n  const fileId = item.json.id;\n  const fileName = (item.json.name || \"\").toLowerCase();\n  const ext = fileName.includes('.') ? fileName.split('.').pop() : 'png';\n  const uniqueSuffix = Date.now().toString().slice(-6);\n  const isFeatured = fileName.startsWith(\"featured.\");\n  let placeholder = null;\n  let num = null;\n  if (!isFeatured) {\n    const numMatch = fileName.match(/^(\\d+)\\./);\n    if (numMatch) {\n      num = numMatch[1];\n      placeholder = `IMAGE_${num}`;\n    }\n  }\n  let altText, linkUrl, seoFilename;\n  if (isFeatured) {\n    altText = featuredAlt;\n    linkUrl = featuredLink;\n    seoFilename = slugify(featuredAlt) + '-' + uniqueSuffix + '.' + ext;\n  } else {\n    const data = num && imageData[num]\n      ? imageData[num]\n      : { desc: `${focusKeyword} ${num || ''}`.trim(), link: \"\" };\n    altText = data.desc;\n    linkUrl = data.link;\n    seoFilename = slugify(data.desc) + '-' + uniqueSuffix + '.' + ext;\n  }\n  return {\n    json: {\n      ...item.json,\n      placeholder: placeholder,\n      is_featured: isFeatured,\n      direct_url: `https://drive.google.com/uc?export=download&id=${fileId}`,\n      alt_text: altText,\n      link_url: linkUrl,\n      seo_filename: seoFilename\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        -16
+      ],
+      "id": "d1271520-9966-4b8f-bfa5-dab6793fe663",
+      "name": "prepare images"
+    },
+    {
+      "parameters": {
+        "maxItems": 5
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -2480,
+        128
+      ],
+      "id": "ef3aaabd-5d10-4337-ae9c-4ac7af8d37ed",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b5815a78-39a3-4395-a45a-3d0840013296",
+              "leftValue": "={{$json.status?.trim().toLowerCase() === 'pending'}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -2304,
+        32
+      ],
+      "id": "d6201e37-c923-4b50-9cf3-e256a1aa230d",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.docId }}",
+          "mode": "id"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -1600,
+        -16
+      ],
+      "id": "910d9493-bcbb-4e19-bb26-fd292b0c42ef",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "osbbhEuCxcBnfoDW",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nipura-beta.myshopify.com/admin/api/2026-01/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": " application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"mutation fileUpdate($files: [FileUpdateInput!]!) { fileUpdate(files: $files) { files { id alt ... on MediaImage { image { url } } } userErrors { field message code } } }\",\n  \"variables\": {\n    \"files\": {{ JSON.stringify(\n      $('Get Inline Image Status').all().map((item, idx) => ({\n        id: item.json.data.node.id,\n        filename: $('prepare images').all().filter(i => !i.json.is_featured)[idx].json.seo_filename\n      })).concat([{\n        id: $('Get Featured Image Status').first().json.data.node.id,\n        filename: $('prepare images').all().find(i => i.json.is_featured === true).json.seo_filename\n      }])\n    ) }}\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1296,
+        -16
+      ],
+      "id": "91493ba5-bf7b-4a39-9194-37c7327cc6fe",
+      "name": "Rename All Files",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rI1AfSWrHJtU1rNj",
+          "name": "nipura credential"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        -16
+      ],
+      "id": "0f3f21b0-4f10-49c9-9771-246c0b7067b0",
+      "name": "Wait",
+      "webhookId": "341bac96-10b5-431c-9c90-4b253dd385cb"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        880,
+        96
+      ],
+      "typeVersion": 1,
+      "id": "4e672bb0-7aba-4763-ab7c-55f922cd40a3",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Clean HTML": {
+      "main": [
+        [
+          {
+            "node": "Parse seo data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Doc ID": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me": {
+      "main": [
+        [
+          {
+            "node": "Split Blogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Blogs": {
+      "main": [
+        [
+          {
+            "node": "Extract Doc ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline image insertion": {
+      "main": [
+        [
+          {
+            "node": "Extract FAQs from Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download image": {
+      "main": [
+        [
+          {
+            "node": "Upload inline image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Featured Image": {
+      "main": [
+        [
+          {
+            "node": "Upload Featured Image to Shopify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Rename All Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post content": {
+      "main": [
+        [
+          {
+            "node": "Update KSAC Sheet Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload inline image": {
+      "main": [
+        [
+          {
+            "node": "Wait For Inline Upload Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait For Inline Upload Processing": {
+      "main": [
+        [
+          {
+            "node": "Get Inline Image Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Inline Image Status": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Wait For Featutred Upload Processing": {
+      "main": [
+        [
+          {
+            "node": "Get Featured Image Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Featured Image Status": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Upload Featured Image to Shopify": {
+      "main": [
+        [
+          {
+            "node": "Wait For Featutred Upload Processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Article Payload": {
+      "main": [
+        [
+          {
+            "node": "Post content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract FAQs from Content": {
+      "main": [
+        [
+          {
+            "node": "Split FAQ Array Into Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split FAQ Array Into Items": {
+      "main": [
+        [
+          {
+            "node": "Create FAQ Metaobject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create FAQ Metaobject": {
+      "main": [
+        [
+          {
+            "node": "Collect FAQ ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect FAQ ID": {
+      "main": [
+        [
+          {
+            "node": "Build Article Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse seo data": {
+      "main": [
+        [
+          {
+            "node": "Extract Folder Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Folder Id": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "prepare images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Download Featured Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prepare images": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Split Blogs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Clean HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rename All Files": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Inline image insertion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "7cc419ee-29a5-4fdf-9823-54345dc78d9c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5de4c9913fbca4a0a58408858d3fc4628f2edde22fee143202a880074bd9231b"
+  },
+  "id": "RynkxyWk9DTAD8Sa",
+  "tags": []
+}
